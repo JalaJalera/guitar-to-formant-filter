@@ -8,7 +8,9 @@ class GuitarFormant final : public juce::AudioProcessor {
         *this, nullptr, "Controls", {
             std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"gate",1}, "Gate (dBFS)", -80.f, -15.f, -48.f),
             std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"mix",1}, "Wet (%)", 0.f, 100.f, 75.f),
-            std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"trim",1}, "Wet gain (dB)", -24.f, 24.f, 6.f)
+            std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"trim",1}, "Wet gain (dB)", -24.f, 24.f, 6.f),
+            std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"cepstrum",1}, "Cepstral smoothing", true),
+            std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"cutoff",1}, "Quefrency (ms)", 0.5f, 8.f, 2.5f)
         }
     };
     juce::SmoothedValue<float> mix, trim;
@@ -55,6 +57,8 @@ public:
         auto aux = getBusBuffer(buffer, true, 1);
         const int channels = main.getNumChannels();
         const int side = aux.getNumChannels();
+        bank.configure(parameters.getRawParameterValue("cepstrum")->load() > 0.5f,
+                       parameters.getRawParameterValue("cutoff")->load());
         float gate = juce::Decibels::decibelsToGain(parameters.getRawParameterValue("gate")->load());
         mix.setTargetValue(parameters.getRawParameterValue("mix")->load() / 100);
         trim.setTargetValue(juce::Decibels::decibelsToGain(parameters.getRawParameterValue("trim")->load()));
