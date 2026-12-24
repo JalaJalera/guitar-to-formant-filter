@@ -1,4 +1,4 @@
-# Guitar Formant 0.1.0
+# Guitar Formant 0.2.0
 
 JUCE 8 VST3 audio effect with MIDI output. Play one clean note at a time.
 
@@ -35,3 +35,17 @@ Engine.h tracks D2–E6 using a downsampled YIN difference curve every ~5 ms. Tw
 A parallel bank of 24 logarithmically spaced bandpasses tracks rectified guitar amplitude (8 ms attack, 80 ms release). Matching carrier bands are weighted and summed. This coarse envelope retains dynamics and can emphasize individual harmonics. Filter analysis runs independently of MIDI.
 
 Before live use check real guitar attacks, muting, bypass, MIDI routing, sidechain levels and parameter recall in your DAW.
+
+## Cepstral smoothing (v0.2)
+
+Enabled by default. Switch it off for the original band envelopes. At 100% wet, try a bright external carrier to hear the difference. Saved v0.1 presets lack the new parameters, so check the switch after loading.
+
+The guitar passes through a Hann analysis window (2048 samples at 44.1/48 kHz, 4096 at 96 kHz) with a quarter-window hop. The real cepstrum comes from the log magnitude spectrum with a floor 60 dB below the frame peak. A symmetric low-quefrency lifter tapers over the final quarter of its passband. Transforming back and exponentiating gives a smooth magnitude curve. The 24 filter gains sample this curve, normalized to the strongest original band, with 8 ms smoothing. This preserves overall playing dynamics approximately. Gain may change between modes.
+
+- Start at 2.5 ms. Decrease toward 0.5 ms for broader peaks or high notes.
+- Increase toward 8 ms for finer detail and more audible harmonic structure.
+- To suppress pitch structure, keep the cutoff below the fundamental period. At 440 Hz that period is about 2.27 ms.
+
+At 48 kHz the analysis spans 42.7 ms and updates every 10.7 ms. The wet envelope responds later than the dry attack. There is no added audio delay line or change to MIDI detection. The FFT work runs in bursts on the audio thread. Check CPU headroom at small block sizes.
+
+Tests compare the 1 kHz harmonic and 1.1 kHz gap of a synthetic 200 Hz comb at two cutoff settings and check that a broad 1 kHz peak survives. This measures the estimated envelope before carrier filtering.
