@@ -1,4 +1,5 @@
 #pragma once
+#include "Cepstrum.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -72,7 +73,7 @@ public:
 
 class EnvelopeBank {
     struct Band {
-        float gain{}, a1{}, a2{}, level{};
+        float hz{}, shape{}, smooth{}, gain{}, a1{}, a2{}, level{};
         struct State { float z1{}, z2{}; };
         State states[3]{};
         float process(int index, float x) {
@@ -84,10 +85,15 @@ class EnvelopeBank {
         }
     };
     std::array<Band, 24> bands{};
-    float attack{}, release{};
+    float attack{}, release{}, blend{};
+    Cepstrum cep;
+    bool enabled{};
+    float cutoff = 2.5f;
 public:
     void prepare(double fs) {
         bands = {};
+        cep.prepare(fs);
+        blend = 0;
         attack = float(1 - std::exp(-1 / (0.008 * fs)));
         release = float(1 - std::exp(-1 / (0.080 * fs)));
         for (size_t i = 0; i < bands.size(); ++i) {
@@ -95,21 +101,40 @@ public:
             double w = 6.283185307179586 * hz / fs;
             double alpha = std::sin(w) / 8;
             auto& b = bands[i];
+            b.hz = float(hz);
             b.gain = float(alpha / (1 + alpha));
             b.a1 = float(-2 * std::cos(w) / (1 + alpha));
             b.a2 = float((1 - alpha) / (1 + alpha));
         }
     }
+    void configure(bool useCepstrum, float ms) {
+        enabled = useCepstrum;
+        cutoff = std::clamp(ms, 0.5f, 8.f);
+    }
     void analyse(float guitar) {
+        blend += ((enabled ? 1.f : 0.f) - blend)*attack;
+        if (cep.push(guitar, cutoff)) {
+            float maximum = 1.e-12f;
+            for (auto& b : bands) {
+                b.shape = cep.magnitude(b.hz);
+                maximum = std::max(maximum, b.shape);
+            }
+            for (auto& b : bands) b.shape /= maximum;
+        }
+        float loudest = 0;
         for (auto& b : bands) {
             float delta = std::abs(b.process(0, guitar)) - b.level;
             b.level += delta * (delta > 0 ? attack : release);
+            loudest = std::max(loudest, b.level);
         }
+        // Keep the original peak envelope as the dynamics reference.
+        for (auto& b : bands)
+            b.smooth += attack*(loudest*b.shape - b.smooth);
     }
     float filter(int channel, float carrier) {
         float wet = 0;
         for (auto& b : bands)
-            wet += b.process(channel + 1, carrier) * b.level;
+            wet += b.process(channel + 1, carrier) * (b.level + blend*(b.smooth-b.level));
         return wet * 2;
     }
 };
